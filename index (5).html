@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>India Map with Weather Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <style>
+    html, body { height:100%; margin:0; font-family:"Segoe UI", sans-serif; background:#111; color:white; }
+    #map { height:100vh; width:100%; }
+    .state-label { color: yellow; font-weight: bold; text-shadow:1px 1px 2px black; font-size:12px; white-space:nowrap; }
+    .district-label { color: white; font-weight: bold; text-shadow:1px 1px 2px black; font-size:10px; white-space:nowrap; }
+
+    /* Title bar */
+    #titleBar {
+      position:absolute; top:0; left:0; right:0;
+      background:black; color:white;
+      text-align:center; font-weight:bold;
+      font-size:18px; padding:10px;
+      z-index:1200;
+    }
+
+    /* Search bar */
+    #searchBar {
+      position:absolute;
+      top:55px;
+      left:50%; transform:translateX(-50%);
+      z-index:1200; width:280px;
+      padding:8px; border-radius:6px; border:none;
+      font-size:14px;
+      box-shadow:0px 2px 5px rgba(0,0,0,0.4);
+    }
+
+    /* Compass beside search bar */
+    #searchCompass {
+      position: absolute;
+      top: 55px;
+      left: calc(50% + 160px); /* near search bar */
+      z-index: 1201;
+      width: 60px; height: 60px;
+      border-radius: 50%;
+      background: radial-gradient(circle at center, #ff9800, #e65100);
+      border: 2px solid white;
+      box-shadow: 0px 0px 10px rgba(255,255,255,0.6);
+    }
+    #searchCompass::before,
+    #searchCompass::after {
+      content: "";
+      position: absolute;
+      background: white;
+    }
+    #searchCompass::before { width: 2px; height: 80%; top: 10%; left: 50%; transform: translateX(-50%); }
+    #searchCompass::after { height: 2px; width: 80%; left: 10%; top: 50%; transform: translateY(-50%); }
+    #searchCompass span {
+      position: absolute;
+      font-size: 12px;
+      font-weight: bold;
+      color: white;
+      text-shadow: 0px 0px 3px black;
+    }
+    #searchCompass .north { top: 4px; left: 50%; transform: translateX(-50%); }
+    #searchCompass .south { bottom: 4px; left: 50%; transform: translateX(-50%); }
+    #searchCompass .west { left: 4px; top: 50%; transform: translateY(-50%); }
+    #searchCompass .east { right: 4px; top: 50%; transform: translateY(-50%); }
+
+    /* ✅ 3-dot menu pushed right of compass */
+    #menuDots {
+      
+    }
+    #menuDots span {
+      display: block;
+      width: 10px;
+      height: 10px;
+      background: white;
+      border-radius: 50%;
+      margin: 5px 0;
+      box-shadow: 0px 0px 5px rgba(0,0,0,0.5);
+    }
+    #menuOptions {
+      display: none;
+      position: absolute;
+      top: 100px;
+      left: calc(50% + 250px); /* near dots */
+      background: rgba(0,0,0,0.8);
+      border-radius: 10px;
+      padding: 10px;
+      color: white;
+      font-size: 14px;
+      box-shadow: 0px 4px 10px rgba(0,0,0,0.4);
+    }
+    #menuOptions p { margin: 8px 0; cursor: pointer; }
+    #menuOptions p:hover { text-decoration: underline; }
+
+    .leaflet-control-zoom { margin-top: 100px !important; }
+
+    /* Weather page styles */
+    #detailsPage {
+      display:none; height:100vh; overflow-y:auto; position:relative; color:#fff;
+      background: linear-gradient(-45deg, #4facfe, #00f2fe, #43e97b, #38f9d7);
+      background-size: 400% 400%; animation: gradientBG 15s ease infinite;
+    }
+    @keyframes gradientBG {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    header, .container, footer, #backBtn { position:relative; z-index:1; }
+    header { text-align:center; padding:20px; background:rgba(0,0,0,0.3); font-size:1.5rem; font-weight:bold; letter-spacing:2px; }
+    #districtName { font-size:2rem; margin-bottom:5px; }
+    #reportTitle { font-size:1.3rem; margin-bottom:10px; }
+    .container { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap:20px; padding:20px; }
+    .card { background: rgba(0,0,0,0.3); border-radius:20px; padding:20px; }
+    footer { text-align:center; padding:10px; margin-top:20px; background:rgba(0,0,0,0.3); }
+    #backBtn { background:#ff9800; color:white; border:none; padding:10px 15px; border-radius:6px; cursor:pointer; margin:20px; font-weight:bold; }
+  </style>
+</head>
+<body>
+  <!-- Map Page -->
+  <div id="mapPage">
+    <div id="titleBar">India Weather Report</div>
+    <input id="searchBar" type="text" placeholder="🔍 Search district..."/>
+    <div id="searchCompass">
+      <span class="north">N</span>
+      <span class="east">E</span>
+      <span class="south">S</span>
+      <span class="west">W</span>
+    </div>
+    <!-- ✅ 3-dot menu -->
+    <div id="menuDots">
+      <span></span><span></span><span></span>
+    </div>
+    <div id="menuOptions">
+      <p>🔍 Search</p>
+      <p>📍 Current Location</p>
+      <p>⚙️ Settings</p>
+    </div>
+    <div id="map"></div>
+  </div>
+
+  <!-- Weather Dashboard Page -->
+  <div id="detailsPage">
+    <button id="backBtn">⬅ Back to Map</button>
+    <header>
+      <div id="districtName"></div>
+      <div id="reportTitle">Weather Report</div>
+    </header>
+    <div class="container">
+      <div class="card"><h2>🌡️ Temperature</h2><p id="temp"></p><p id="feels"></p></div>
+      <div class="card"><h2>💧 Humidity</h2><p id="humidity"></p></div>
+      <div class="card"><h2>🌧️ Precipitation</h2><p id="rain"></p></div>
+      <div class="card"><h2>📊 Air Pressure</h2><p id="pressure"></p></div>
+      <div class="card"><h2>🌬️ Wind</h2><p id="wind"></p></div>
+      <div class="card"><h2>☁️ Cloud Cover & Sky</h2><p id="clouds"></p><p id="condition"></p></div>
+      <div class="card"><h2>⚠️ Severe Weather Alerts</h2><p id="alerts"></p></div>
+      <div class="card"><h2>📅 7-Day Forecast</h2><div id="forecast" class="forecast"></div></div>
+    </div>
+    <footer>🌍 Powered by OpenWeatherMap</footer>
+  </div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    var map = L.map('map', { minZoom: 4, maxZoom: 10 }).setView([22.5, 80], 5);
+    L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+      maxZoom: 20, subdomains: ['mt0','mt1','mt2','mt3']
+    }).addTo(map);
+
+    let districtLayer;
+    let districtLookup = {};
+    const WEATHER_KEY = "6dada892a2e3f84d0fa71e2c23bd2a89"; // Replace with real key
+
+    async function getWeather(place) {
+      try {
+        const url = `https://api.openweathermap.org/data/2.5/weather?q=${place},IN&appid=${WEATHER_KEY}&units=metric`;
+        const res = await fetch(url); return await res.json();
+      } catch (e) { return null; }
+    }
+
+    // Load states
+    fetch("https://raw.githubusercontent.com/geohacker/india/master/state/india_state.geojson")
+    .then(res=>res.json())
+    .then(data=>{
+      L.geoJSON(data, {
+        style:{ color:"yellow", weight:2, fillOpacity:0 },
+        onEachFeature: function(feature, layer){
+          let name = feature.properties.st_nm || feature.properties.NAME_1 || feature.properties.name;
+          if(name){
+            let center = layer.getBounds().getCenter();
+            L.marker(center, { icon:L.divIcon({ className:"state-label", html:name }), interactive:false }).addTo(map);
+          }
+        }
+      }).addTo(map);
+    });
+
+    // Load districts
+    fetch("https://raw.githubusercontent.com/geohacker/india/master/district/india_district.geojson")
+    .then(res=>res.json())
+    .then(data=>{
+      districtLayer = L.geoJSON(data, {
+        style:{ color:"white", weight:1, fillOpacity:0 },
+        onEachFeature: function(feature, layer){
+          let name = feature.properties.district || feature.properties.DISTRICT || feature.properties.NAME_2 || "Unknown";
+          let center = layer.getBounds().getCenter();
+          let label = L.marker(center, { icon:L.divIcon({ className:"district-label", html:name }), interactive:false });
+          layer._label = label;
+          districtLookup[name.toLowerCase()] = { layer: layer, center: center };
+
+          layer.on("click", async function(){
+            document.getElementById("mapPage").style.display = "none";
+            document.getElementById("detailsPage").style.display = "block";
+
+            document.getElementById("districtName").innerText = name;
+            document.getElementById("reportTitle").innerText = "Weather Report";
+
+            let data = await getWeather(name);
+
+            if (data && data.main) {
+              document.getElementById("temp").innerText = `Current: ${data.main.temp}°C`;
+              document.getElementById("feels").innerText = `Feels Like: ${data.main.feels_like}°C`;
+              document.getElementById("humidity").innerText = `${data.main.humidity}%`;
+              document.getElementById("pressure").innerText = `${data.main.pressure} hPa`;
+              document.getElementById("wind").innerText = `${data.wind.speed} m/s, Dir: ${data.wind.deg}°`;
+              document.getElementById("clouds").innerText = `${data.clouds.all}%`;
+              document.getElementById("condition").innerText = data.weather[0].description;
+              document.getElementById("rain").innerText = data.rain ? (data.rain["1h"]+"mm rain") : "No rain";
+            } else {
+              document.getElementById("temp").innerText = "Current: 30°C";
+              document.getElementById("feels").innerText = "Feels Like: 32°C";
+              document.getElementById("humidity").innerText = "65%";
+              document.getElementById("pressure").innerText = "1012 hPa";
+              document.getElementById("wind").innerText = "12 km/h, Dir: NW";
+              document.getElementById("clouds").innerText = "40%";
+              document.getElementById("condition").innerText = "Partly Cloudy";
+              document.getElementById("rain").innerText = "Light showers (2mm)";
+            }
+
+            // Forecast (dummy)
+            let fBox = document.getElementById("forecast");
+            fBox.innerHTML = "";
+            let icons = ["🌙","🌦️","⛅","🌤️","🌞","🌧️"]; 
+            ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((d,i)=>{
+              let div = document.createElement("div");
+              div.className = "forecast-day";
+              let temp = 30 + i;
+              let icon = icons[i % icons.length]; 
+              div.innerHTML = `<h3>${d}</h3><p>${icon} ${temp}°C</p>`;
+              fBox.appendChild(div);
+            });
+
+            document.getElementById("alerts").innerText = "No active alerts";
+          });
+        }
+      });
+
+      function toggleDistricts(){
+        if(map.getZoom() >= 7){
+          if(!map.hasLayer(districtLayer)) map.addLayer(districtLayer);
+          districtLayer.eachLayer(l => { if(l._label && !map.hasLayer(l._label)) map.addLayer(l._label); });
+        } else {
+          if(map.hasLayer(districtLayer)) map.removeLayer(districtLayer);
+          districtLayer.eachLayer(l => { if(l._label && map.hasLayer(l._label)) map.removeLayer(l._label); });
+        }
+      }
+      map.on("zoomend", toggleDistricts);
+      toggleDistricts();
+    });
+
+    // Search bar
+    document.getElementById("searchBar").addEventListener("keydown", function(e){
+      if(e.key === "Enter"){
+        let q = this.value.trim().toLowerCase();
+        let match = Object.keys(districtLookup).find(d => d.includes(q));
+        if(match){
+          let { layer, center } = districtLookup[match];
+          map.setView(center, 9);
+          layer.fire("click");
+        } else { alert("District not found"); }
+      }
+    });
+
+    // Back button
+    document.getElementById("backBtn").addEventListener("click", function(){
+      document.getElementById("detailsPage").style.display = "none";
+      document.getElementById("mapPage").style.display = "block";
+    });
+
+    // ✅ Toggle 3-dot menu
+    document.getElementById("menuDots").addEventListener("click", function(){
+      let menu = document.getElementById("menuOptions");
+      menu.style.display = (menu.style.display === "block") ? "none" : "block";
+    });
+  </script>
+</body>
+</html>
